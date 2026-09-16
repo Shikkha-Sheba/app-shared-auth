@@ -38,19 +38,42 @@ class SharedAuth {
 
   /// Launches ekkademy_student from within edroom. Returns false if
   /// the student app isn't installed on this device.
-  static Future<bool> launchStudentApp({String? flavor,bool authHandoff = false}) => _impl.launchApp(
-    androidPackage: 'com.ekkademy.student${flavor?.isNotEmpty == true ? ".${flavor}" : ''}',
-    iosUrlScheme: 'ekkademystudent',
-    reason: authHandoff ? 'auth_handoff' : null,
-  );
+  ///
+  /// [reason] is an arbitrary tag the student app can read back via
+  /// [consumeLaunchReason] to know WHY it was opened (e.g. `'live_class'`
+  /// when launched from an active classroom, so it can offer a way back
+  /// into the class). [authHandoff] is kept as a backward-compatible
+  /// shorthand for the pre-existing `'auth_handoff'` tag — pass at most
+  /// one of the two; an explicit [reason] wins if both are given.
+  static Future<bool> launchStudentApp({
+    String? flavor,
+    bool authHandoff = false,
+    String? reason,
+  }) =>
+      _impl.launchApp(
+        androidPackage:
+        'com.ekkademy.student${flavor?.isNotEmpty == true ? ".${flavor}" : ''}',
+        iosUrlScheme: 'ekkademystudent',
+        reason: reason ?? (authHandoff ? 'auth_handoff' : null),
+      );
 
   /// Launches edroom from within ekkademy_student. Returns false if
   /// edroom isn't installed on this device.
-  static Future<bool> launchEdroomApp({String? flavor,bool authHandoff = false}) => _impl.launchApp(
-    androidPackage: 'com.ekkademy.edroom${flavor?.isNotEmpty == true ? ".${flavor}" : ''}',
-    iosUrlScheme: 'ekkademyedroom',
-    reason: authHandoff ? 'auth_handoff' : null,
-  );
+  ///
+  /// See [launchStudentApp] for what [reason]/[authHandoff] do — edroom
+  /// doesn't currently read [consumeLaunchReason] itself, but the tag is
+  /// accepted symmetrically in case that changes.
+  static Future<bool> launchEdroomApp({
+    String? flavor,
+    bool authHandoff = false,
+    String? reason,
+  }) =>
+      _impl.launchApp(
+        androidPackage:
+        'com.ekkademy.edroom${flavor?.isNotEmpty == true ? ".${flavor}" : ''}',
+        iosUrlScheme: 'ekkademyedroom',
+        reason: reason ?? (authHandoff ? 'auth_handoff' : null),
+      );
 
   /// Call this once early in your app (e.g. splash / first frame) to find
   /// out whether this launch was a deep-link handoff from the peer app,
