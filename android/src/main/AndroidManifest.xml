@@ -2,17 +2,22 @@
     package="com.ekkademy.shared_auth">
 
     <!--
-      This permission is declared ONCE, by App A (the auth-owner app).
+      This permission is declared by App A (the auth-owner app).
       protectionLevel="signature" means ONLY apps signed with the SAME
       signing key as App A can be granted this permission — this is what
       makes it safe to expose the token via a ContentProvider.
 
-      App B must add <uses-permission android:name="com.ekkademy.shared_auth.permission.ACCESS_TOKEN" />
-      in ITS OWN manifest, and must be signed with the same key as App A
-      (same keystore, or same upload key if using Play App Signing).
+      Using ${applicationId} ensures that prod, staging, and dev builds (or different
+      apps) have unique permission names. This prevents Android's
+      INSTALL_FAILED_DUPLICATE_PERMISSION error when installing multiple environments
+      signed with different signing keys on the same device.
+
+      App B must add <uses-permission android:name="<APP_A_APPLICATION_ID>.permission.ACCESS_TOKEN" />
+      in ITS OWN manifest, matching App A's applicationId (e.g. com.ekkademy.edroom.permission.ACCESS_TOKEN),
+      and must be signed with the same key as App A for that environment.
     -->
     <permission
-        android:name="com.ekkademy.shared_auth.permission.ACCESS_TOKEN"
+        android:name="${applicationId}.permission.ACCESS_TOKEN"
         android:protectionLevel="signature" />
 
     <application>
@@ -25,7 +30,7 @@
             android:name="com.ekkademy.shared_auth.SharedAuthProvider"
             android:authorities="${applicationId}.shared_auth.provider"
             android:exported="true"
-            android:readPermission="com.ekkademy.shared_auth.permission.ACCESS_TOKEN"
-            android:writePermission="com.ekkademy.shared_auth.permission.ACCESS_TOKEN" />
+            android:readPermission="${applicationId}.permission.ACCESS_TOKEN"
+            android:writePermission="${applicationId}.permission.ACCESS_TOKEN" />
     </application>
 </manifest>

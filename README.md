@@ -25,10 +25,36 @@ same release keystore, or the same Play App Signing upload key, in production).
 Different keys → the OS silently refuses the permission and App B gets `null`.
 
 ### 3. Android — manifests
-In **both** App A's and App B's `android/app/src/main/AndroidManifest.xml`:
+In App B's `android/app/src/main/AndroidManifest.xml`, request App A's custom permission using App A's `applicationId`:
 ```xml
-<uses-permission android:name="com.ekkademy.shared_auth.permission.ACCESS_TOKEN" />
+<!-- Replace com.ekkademy.edroom with App A's actual applicationId -->
+<uses-permission android:name="com.ekkademy.edroom.permission.ACCESS_TOKEN" />
 ```
+
+> **Multi-Environment (Prod, Staging, Dev) Note**:
+> The permission name dynamically expands to `${applicationId}.permission.ACCESS_TOKEN` matching App A's `applicationId`.
+> If you have multiple environments signed with different signing keys (e.g. `com.ekkademy.edroom`, `com.ekkademy.edroom.staging`, `com.ekkademy.edroom.dev`), App B must request the matching permission for that environment.
+>
+> You can handle this dynamically using `manifestPlaceholders` in App B's `build.gradle`:
+> ```groovy
+> productFlavors {
+>     dev {
+>         applicationIdSuffix ".dev"
+>         manifestPlaceholders = [authAppPermission: "com.ekkademy.edroom.dev.permission.ACCESS_TOKEN"]
+>     }
+>     staging {
+>         applicationIdSuffix ".staging"
+>         manifestPlaceholders = [authAppPermission: "com.ekkademy.edroom.staging.permission.ACCESS_TOKEN"]
+>     }
+>     prod {
+>         manifestPlaceholders = [authAppPermission: "com.ekkademy.edroom.permission.ACCESS_TOKEN"]
+>     }
+> }
+> ```
+> And in App B's `AndroidManifest.xml`:
+> ```xml
+> <uses-permission android:name="${authAppPermission}" />
+> ```
 
 ### 4. Android — App B must point at App A
 Somewhere early in App B's (`com.ekkademy.student`) `main()`:
