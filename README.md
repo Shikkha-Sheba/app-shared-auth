@@ -1,92 +1,245 @@
 # shared_auth
 
-Share a login session (access + refresh token) between two separate Flutter
-apps on the same device — App A owns auth, App B just reads it.
+Share authentication sessions (access & refresh tokens) and enable cross-app navigation seamlessly between two Flutter applications on the same device.
 
-## How it works
+- **App A (Auth Owner / Provider)**: e.g. `com.ekkademy.edroom` — Handles user authentication, saves tokens, and exposes them via a secure signature-level `ContentProvider`.
+- **App B (Auth Consumer / Reader)**: e.g. `com.ekkademy.student` — Reads tokens shared by App A via `ContentResolver` (Android) or Keychain Sharing (iOS).
 
-| Platform | Mechanism |
-|---|---|
-| Android | App A stores tokens in `EncryptedSharedPreferences`. A `ContentProvider`, protected by a **signature-level custom permission**, exposes them cross-process. App B queries it through `ContentResolver`. Only apps signed with the same key can be granted the permission. |
-| iOS | Both apps enable **Keychain Sharing** with the same access group. They literally read/write the same Keychain item — no IPC needed. |
+---
 
-## Setup checklist
+## 🛠 Features & Security Architecture
 
-### 1. Both apps depend on this package
+| Platform | Mechanism | Security |
+|---|---|---|
+| **Android** | App A stores tokens in `EncryptedSharedPreferences`. A custom `ContentProvider`, protected by a **signature-level custom permission**, exposes them cross-process. App B queries it through `ContentResolver`. | **OS-Enforced Signature Verification**: Only apps signed with the **exact same signing certificate** can be granted the custom permission and query the provider. |
+| **iOS** | Both apps share access via **Keychain Sharing** (`Keychain Access Group`). | **Apple Developer Team Security**: Only apps belonging to the same Apple Developer Team and configured with the same Keychain entitlement can read/write shared items. |
+
+---
+
+## 🚀 Setup Guide
+
+### 1. Add Dependency (`pubspec.yaml`)
+In both App A (`edroom`) and App B (`student`), add:
+
 ```yaml
 dependencies:
   shared_auth:
-    path: ../shared_auth   # or git: url
+    path: ../shared_auth  # or git: url
 ```
 
-### 2. Android — signing
-Both APKs **must** be signed with the same key (same debug keystore locally;
-same release keystore, or the same Play App Signing upload key, in production).
-Different keys → the OS silently refuses the permission and App B gets `null`.
+---
 
-### 3. Android — manifests
-In App B's `android/app/src/main/AndroidManifest.xml`, request App A's custom permission using App A's `applicationId`:
+### 2. Android Configuration
+
+#### 2.1 Signing Key
+Both APKs **must** be signed with the same key for the target environment (same debug keystore locally; same release keystore per environment in production). If keys differ, Android OS silently blocks permission access.
+
+#### 2.2 Configure `build.gradle.kts` (Kotlin DSL) / `build.gradle`
+To support running **Prod**, **Staging**, and **Dev** builds simultaneously on the same device without permission collisions (`INSTALL_FAILED_DUPLICATE_PERMISSION`), define `sharedAuthPermission` and `peerApplicationId` in your app's build script.
+
+##### 🔹 Kotlin DSL (`android/app/build.gradle.kts`):
+
+**In App B (`com.ekkademy.student`)'s `build.gradle.kts`:**
+```kotlin
+android {
+    ...
+    flavorDimensions += "app"
+
+    productFlavors {
+        create("dev") {
+            dimension = "app"
+            applicationIdSuffix = ".dev"
+            manifestPlaceholders["appName"] = "dEkkademy Student"
+            manifestPlaceholders["peerApplicationId"] = "com.ekkademy.edroom.dev"
+            manifestPlaceholders["sharedAuthPermission"] = "com.ekkademy.shared_auth.dev.permission.ACCESS_TOKEN"
+        }
+
+        create("staging") {
+            dimension = "app"
+            applicationIdSuffix = ".staging"
+            manifestPlaceholders["appName"] = "sEkkademy Student"
+            manifestPlaceholders["peerApplicationId"] = "com.ekkademy.edroom.staging"
+            manifestPlaceholders["sharedAuthPermission"] = "com.ekkademy.shared_auth.staging.permission.ACCESS_TOKEN"
+        }
+
+        create("prod") {
+            dimension = "app"
+            manifestPlaceholders["appName"] = "Ekkademy Student"
+            manifestPlaceholders["peerApplicationId"] = "com.ekkademy.edroom"
+            manifestPlaceholders["sharedAuthPermission"] = "com.ekkademy.shared_auth.permission.ACCESS_TOKEN"
+        }
+    }
+}
+```
+
+**In App A (`com.ekkademy.edroom`)'s `build.gradle.kts`:**
+```kotlin
+android {
+    ...
+    flavorDimensions += "app"
+
+    productFlavors {
+        create("dev") {
+            dimension = "app"
+            applicationIdSuffix = ".dev"
+            manifestPlaceholders["appName"] = "dEkkademy Edroom"
+            manifestPlaceholders["peerApplicationId"] = "com.ekkademy.student.dev"
+            manifestPlaceholders["sharedAuthPermission"] = "com.ekkademy.shared_auth.dev.permission.ACCESS_TOKEN"
+        }
+
+        create("staging") {
+            dimension = "app"
+            applicationIdSuffix = ".staging"
+            manifestPlaceholders["appName"] = "sEkkademy Edroom"
+            manifestPlaceholders["peerApplicationId"] = "com.ekkademy.student.staging"
+            manifestPlaceholders["sharedAuthPermission"] = "com.ekkademy.shared_auth.staging.permission.ACCESS_TOKEN"
+        }
+
+        create("prod") {
+            dimension = "app"
+            manifestPlaceholders["appName"] = "Ekkademy Edroom"
+            manifestPlaceholders["peerApplicationId"] = "com.ekkademy.student"
+            manifestPlaceholders["sharedAuthPermission"] = "com.ekkademy.shared_auth.permission.ACCESS_TOKEN"
+        }
+    }
+}
+```
+
+---
+
+#### 2.3 Android Manifests (`AndroidManifest.xml`)
+
+##### 🔹 In App B (`com.ekkademy.student`)'s `android/app/src/main/AndroidManifest.xml`:
 ```xml
-<!-- Replace com.ekkademy.edroom with App A's actual applicationId -->
-<uses-permission android:name="com.ekkademy.edroom.permission.ACCESS_TOKEN" />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Shared Auth Permission -->
+    <uses-permission android:name="${sharedAuthPermission}" />
+
+    <application ...>
+        ...
+    </application>
+
+    <!-- Package Visibility for Android 11+ -->
+    <queries>
+        <!-- Allows launching peer app (Edroom) -->
+        <package android:name="${peerApplicationId}" />
+    </queries>
+</manifest>
 ```
 
-> **Multi-Environment (Prod, Staging, Dev) Note**:
-> The permission name dynamically expands to `${applicationId}.permission.ACCESS_TOKEN` matching App A's `applicationId`.
-> If you have multiple environments signed with different signing keys (e.g. `com.ekkademy.edroom`, `com.ekkademy.edroom.staging`, `com.ekkademy.edroom.dev`), App B must request the matching permission for that environment.
->
-> You can handle this dynamically using `manifestPlaceholders` in App B's `build.gradle`:
-> ```groovy
-> productFlavors {
->     dev {
->         applicationIdSuffix ".dev"
->         manifestPlaceholders = [authAppPermission: "com.ekkademy.edroom.dev.permission.ACCESS_TOKEN"]
->     }
->     staging {
->         applicationIdSuffix ".staging"
->         manifestPlaceholders = [authAppPermission: "com.ekkademy.edroom.staging.permission.ACCESS_TOKEN"]
->     }
->     prod {
->         manifestPlaceholders = [authAppPermission: "com.ekkademy.edroom.permission.ACCESS_TOKEN"]
->     }
-> }
-> ```
-> And in App B's `AndroidManifest.xml`:
-> ```xml
-> <uses-permission android:name="${authAppPermission}" />
-> ```
+##### 🔹 In App A (`com.ekkademy.edroom`)'s `android/app/src/main/AndroidManifest.xml`:
+```xml
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-### 4. Android — App B must point at App A
-Somewhere early in App B's (`com.ekkademy.student`) `main()`:
+    <application ...>
+        ...
+    </application>
+
+    <!-- Package Visibility for Android 11+ -->
+    <queries>
+        <!-- Allows launching peer app (Student) -->
+        <package android:name="${peerApplicationId}" />
+    </queries>
+</manifest>
+```
+
+---
+
+### 3. iOS Configuration (Keychain Sharing)
+
+In Xcode, for **both** apps' Runner targets:
+1. Open **Signing & Capabilities** -> **+ Capability** -> **Keychain Sharing**.
+2. Add Keychain Group: `com.ekkademy.shared`.
+3. Ensure both apps belong to the same Apple Developer Team. (See `ios/Runner.entitlements.example`).
+
+---
+
+## 💻 Usage Example
+
+### App B (`com.ekkademy.student`) — Startup & Reading Tokens
+
 ```dart
-await SharedAuth.configurePeer('com.ekkademy.edroom'); // App A's applicationId
+import 'package:flutter/material.dart';
+import 'package:shared_auth/shared_auth.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // 1. Configure peer (Edroom) applicationId based on environment
+  const String env = String.fromEnvironment('FLAVOR', defaultValue: 'prod');
+  final String peerAppId = env == 'prod' 
+      ? 'com.ekkademy.edroom' 
+      : 'com.ekkademy.edroom.$env';
+
+  await SharedAuth.configurePeer(peerAppId);
+
+  runApp(const MyApp());
+}
+
+// Check auth status & read shared tokens in App B:
+Future<void> checkAuthStatus() async {
+  final bool isLoggedIn = await SharedAuth.isLoggedIn();
+  if (isLoggedIn) {
+    final AuthTokens? tokens = await SharedAuth.getTokens();
+    print("Access Token: ${tokens?.accessToken}");
+    print("Refresh Token: ${tokens?.refreshToken}");
+  } else {
+    print("User is logged out or token expired");
+  }
+}
 ```
-App A (`com.ekkademy.edroom`) never calls `configurePeer` — it always uses its own local provider.
 
-### 5. iOS — Keychain Sharing
-In Xcode, for **both** apps' Runner targets: Signing & Capabilities → +
-Capability → Keychain Sharing → add group `com.ekkademy.shared`. Both apps
-must belong to the same Apple Developer Team. See
-`ios/Runner.entitlements.example`.
+### App A (`com.ekkademy.edroom`) — Saving & Clearing Tokens
 
-### 6. Wire up the calls
-- App A, after a successful login: `SharedAuth.saveTokens(...)`
-- App A, on logout: `SharedAuth.clearTokens()`
-- App B, on startup: `SharedAuth.getTokens()` / `SharedAuth.isLoggedIn()`
+```dart
+import 'package:shared_auth/shared_auth.dart';
 
-See `example_appA/lib/login_example.dart` and
-`example_appB/lib/read_token_example.dart`.
+// Call after successful login in App A:
+Future<void> onLoginSuccess(String access, String refresh) async {
+  await SharedAuth.saveTokens(
+    accessToken: access,
+    refreshToken: refresh,
+    expiresAt: DateTime.now().add(const Duration(days: 30)),
+  );
+}
 
-## Notes / gotchas
+// Call on user logout in App A:
+Future<void> onLogout() async {
+  await SharedAuth.clearTokens();
+}
+```
 
-- **Debug builds**: Flutter's default debug signing key differs per machine
-  unless you share a keystore — the Android path won't work between a
-  debug App A and debug App B built on different machines/CI runners unless
-  they use the same debug keystore. Fine in release since you control the
-  keystore.
-- **Token refresh**: whichever app is running foreground and refreshes the
-  access token should call `saveTokens` again to overwrite storage, so the
-  other app picks up the new token next time it reads.
-- **Multi-user / logout sync**: `clearTokens()` from App A is the only
-  logout signal App B gets — App B should re-check `getTokens()` (e.g. on
-  resume) rather than caching the session in memory indefinitely.
+---
+
+## 🔄 Cross-App Launching & Navigation
+
+Either app can launch the other app (e.g. for login handoff or deep-linking):
+
+```dart
+// Launch App B (Student) from App A (Edroom):
+await SharedAuth.launchStudentApp(
+  flavor: 'staging', // 'dev', 'staging', or null for prod
+  reason: 'auth_handoff',
+);
+
+// Launch App A (Edroom) from App B (Student):
+await SharedAuth.launchEdroomApp(
+  flavor: 'staging', // 'dev', 'staging', or null for prod
+  reason: 'login_required',
+);
+
+// Consume launch reason in receiving app's startup:
+final String? reason = await SharedAuth.consumeLaunchReason();
+if (reason == 'auth_handoff') {
+  // Handle launch reason
+}
+```
+
+---
+
+## 📌 Technical Notes & Best Practices
+
+- **Debug Builds**: Flutter uses default debug keystores per computer. Ensure both apps share the same `debug.keystore` during local development, or use release/staging builds.
+- **Token Refresh**: When App A refreshes the access token in the background/foreground, it should call `SharedAuth.saveTokens()` to update the shared storage.
+- **Logout Sync**: `SharedAuth.clearTokens()` called from App A immediately clears the shared token store. App B should re-check `SharedAuth.getTokens()` on app resume/active state.
