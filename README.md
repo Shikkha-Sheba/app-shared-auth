@@ -131,6 +131,8 @@ android {
 ##### 🔹 In App A (`com.ekkademy.edroom`)'s `android/app/src/main/AndroidManifest.xml`:
 ```xml
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Shared Auth Permission -->
+    <uses-permission android:name="${sharedAuthPermission}" />
 
     <application ...>
         ...
