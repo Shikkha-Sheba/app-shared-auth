@@ -46,7 +46,7 @@ android {
 
     defaultConfig {
         minSdk = 24
-        manifestPlaceholders["sharedAuthPermission"] = "com.ekkademy.shared_auth.permission.ACCESS_TOKEN"
+//        manifestPlaceholders["sharedAuthPermission"] = "com.ekkademy.shared_auth.permission.ACCESS_TOKEN"
     }
 
     testOptions {
