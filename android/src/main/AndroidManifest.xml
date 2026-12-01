@@ -2,17 +2,17 @@
     package="com.ekkademy.shared_auth">
 
     <!--
-      This permission is declared ONCE, by App A (the auth-owner app).
+      This permission is declared by the auth-owner app.
       protectionLevel="signature" means ONLY apps signed with the SAME
       signing key as App A can be granted this permission — this is what
       makes it safe to expose the token via a ContentProvider.
 
-      App B must add <uses-permission android:name="com.ekkademy.shared_auth.permission.ACCESS_TOKEN" />
-      in ITS OWN manifest, and must be signed with the same key as App A
-      (same keystore, or same upload key if using Play App Signing).
+      ${sharedAuthPermission} allows each flavor/environment (prod, staging, dev)
+      to set a custom permission name via build.gradle manifestPlaceholders
+      (e.g. com.ekkademy.shared_auth.dev.permission.ACCESS_TOKEN).
     -->
     <permission
-        android:name="com.ekkademy.shared_auth.permission.ACCESS_TOKEN"
+        android:name="${sharedAuthPermission}"
         android:protectionLevel="signature" />
 
     <application>
@@ -25,7 +25,7 @@
             android:name="com.ekkademy.shared_auth.SharedAuthProvider"
             android:authorities="${applicationId}.shared_auth.provider"
             android:exported="true"
-            android:readPermission="com.ekkademy.shared_auth.permission.ACCESS_TOKEN"
-            android:writePermission="com.ekkademy.shared_auth.permission.ACCESS_TOKEN" />
+            android:readPermission="${sharedAuthPermission}"
+            android:writePermission="${sharedAuthPermission}" />
     </application>
 </manifest>
