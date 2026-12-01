@@ -52,7 +52,7 @@ class SharedAuth {
   }) =>
       _impl.launchApp(
         androidPackage:
-        'com.ekkademy.student${flavor?.isNotEmpty == true ? ".${flavor}" : ''}',
+        'com.ekkademy.student${(flavor?.isNotEmpty == true && flavor != 'prod') ? ".${flavor}" : ''}',
         iosUrlScheme: 'ekkademystudent',
         reason: reason ?? (authHandoff ? 'auth_handoff' : null),
       );
@@ -70,7 +70,7 @@ class SharedAuth {
   }) =>
       _impl.launchApp(
         androidPackage:
-        'com.ekkademy.edroom${flavor?.isNotEmpty == true ? ".${flavor}" : ''}',
+        'com.ekkademy.edroom${flavor?.isNotEmpty == true && flavor != 'prod' ? ".${flavor}" : ''}',
         iosUrlScheme: 'ekkademyedroom',
         reason: reason ?? (authHandoff ? 'auth_handoff' : null),
       );
