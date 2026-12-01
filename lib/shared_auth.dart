@@ -70,7 +70,7 @@ class SharedAuth {
   }) =>
       _impl.launchApp(
         androidPackage:
-        'com.ekkademy.edroom${flavor?.isNotEmpty == true && flavor != 'prod' ? ".${flavor}" : ''}',
+        'com.ekkademy.edroom${(flavor?.isNotEmpty == true && flavor != 'prod') ? ".${flavor}" : ''}',
         iosUrlScheme: 'ekkademyedroom',
         reason: reason ?? (authHandoff ? 'auth_handoff' : null),
       );
